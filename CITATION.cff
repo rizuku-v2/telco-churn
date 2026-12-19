@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+title: telco-churn
+message: "If you use this code, please cite this repo and the IBM Telco dataset below."
+authors:
+  - family-names: Fadhilah
+    given-names: Rizki
+version: 1.0.0
+date-released: 2026-12-19
+url: https://github.com/rizuku-v2/telco-churn
+preferred-citation:
+  type: data-set
+  title: "Telco Customer Churn"
+  authors:
+    - name: IBM
+  year: 2020
+  url: https://www.kaggle.com/datasets/blastchar/telco-customer-churn

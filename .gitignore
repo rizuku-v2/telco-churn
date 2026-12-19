@@ -4,4 +4,5 @@ __pycache__/
 venv/
 .streamlit/secrets.toml
 train.log
+logs-*.txt
 .pytest_cache/
