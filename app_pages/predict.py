@@ -18,6 +18,7 @@ def load_model():
 def presets(artifact: dict) -> dict:
     num = artifact["num_ranges"]
     median = {c: num[c][2] for c in artifact["num_cols"]}
+    median["tenure"] = int(median["tenure"])
     median.update(
         {
             "gender": "Female",
@@ -104,13 +105,13 @@ st.write("Fill in the customer profile, then run the model.")
 
 col_a, col_b, col_c = st.columns(3)
 with col_a:
-    if st.button("Churn-prone sample", key="sample_churn", use_container_width=True):
+    if st.button("Churn-prone sample", key="sample_churn", width="stretch"):
         apply_preset("churn_prone", all_presets)
 with col_b:
-    if st.button("Loyal sample", key="sample_loyal", use_container_width=True):
+    if st.button("Loyal sample", key="sample_loyal", width="stretch"):
         apply_preset("loyal", all_presets)
 with col_c:
-    if st.button("Median sample", key="sample_median", use_container_width=True):
+    if st.button("Median sample", key="sample_median", width="stretch"):
         apply_preset("median", all_presets)
 
 with st.form("churn_form"):
@@ -132,7 +133,7 @@ with st.form("churn_form"):
             with widget:
                 inputs[col] = st.selectbox(col, options, key=f"form_{col}")
     submitted = st.form_submit_button(
-        "Predict", type="primary", use_container_width=True, key="predict_btn"
+        "Predict", type="primary", width="stretch", key="predict_btn"
     )
 
 if submitted:

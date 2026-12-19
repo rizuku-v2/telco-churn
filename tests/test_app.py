@@ -1,7 +1,10 @@
 """AppTest suite for the churn app."""
 
+import re
 from pathlib import Path
+from unittest.mock import patch
 
+import joblib
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
@@ -17,6 +20,51 @@ DOWNLOAD_FILES = [
     "hasil_tuning.csv",
     "hasil_test.csv",
 ]
+
+INSIGHT_CAPTIONS = [
+    "Test metrics",
+    "Class balance and churn by contract",
+    "Model comparison on the test set",
+    "ROC and precision-recall curves",
+    "Confusion matrix at the tuned threshold",
+    "Top features by permutation importance",
+]
+
+REFERENCE_SECTIONS = [
+    "Design inspirations",
+    "Datasets",
+    "Background",
+    "Project links",
+    "Downloads",
+]
+
+CHURN_MANUAL = {
+    "gender": "Female",
+    "SeniorCitizen": 0,
+    "Partner": "No",
+    "Dependents": "No",
+    "tenure": 1,
+    "PhoneService": "Yes",
+    "MultipleLines": "No",
+    "InternetService": "Fiber optic",
+    "OnlineSecurity": "No",
+    "OnlineBackup": "No",
+    "DeviceProtection": "No",
+    "TechSupport": "No",
+    "StreamingTV": "Yes",
+    "StreamingMovies": "Yes",
+    "Contract": "Month-to-month",
+    "PaperlessBilling": "Yes",
+    "PaymentMethod": "Electronic check",
+    "MonthlyCharges": 90.0,
+    "TotalCharges": 90.0,
+}
+
+
+def fmt_size(nbytes: int) -> str:
+    if nbytes < 1024:
+        return f"{nbytes} B"
+    return f"{nbytes / 1024:.0f} KB"
 
 
 def run_app():
@@ -39,6 +87,17 @@ def submit(at: AppTest):
     return at
 
 
+def missing_only(monkey: str):
+    orig = Path.exists
+
+    def fake(self):
+        if monkey in str(self):
+            return False
+        return orig(self)
+
+    return patch.object(Path, "exists", fake)
+
+
 def test_about_is_default():
     at = run_app()
     assert at.header[0].value == "About this project"
@@ -49,6 +108,42 @@ def test_about_is_default():
         "ROC-AUC": f"{rf['ROC-AUC']:.3f}",
     }
     assert {m.label: m.value for m in at.metric} == expected
+
+
+def test_about_banner_author_and_links():
+    at = run_app()
+    assert len(at.image) >= 1
+    blobs = " ".join(m.value for m in at.markdown)
+    assert "Rizki Fadhilah" in blobs
+    assert "rizuku-v2/telco-churn" in blobs
+    assert "telco-churn-v2.streamlit.app" in blobs
+    captions = [c.value for c in at.caption]
+    assert any("Who built it" in c for c in captions)
+    assert at.page_link[0].value == "Enter the app: Predict"
+    subs = [s.value for s in at.subheader]
+    assert "Author" in subs
+    assert "Project" in subs
+    assert "Stack" in subs
+
+
+def test_sidebar_stars_badge_url():
+    at = run_app()
+    side = " ".join(m.value for m in at.sidebar.markdown)
+    assert "https://img.shields.io/github/stars/rizuku-v2/telco-churn" in side
+    assert "(https://github.com/rizuku-v2/telco-churn)" in side
+
+
+def test_readme_metrics_match_csv():
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    rf = pd.read_csv(ROOT / "hasil_test.csv", index_col=0).loc["Random Forest"]
+    for col in ["F1", "Recall", "ROC-AUC"]:
+        val = f"{rf[col]:.3f}"
+        assert val in text, f"{col} {val} missing from README"
+    m = re.search(r"F1\s+([\d.]+),\s*recall\s+([\d.]+).*ROC-AUC\s+([\d.]+)", text)
+    assert m is not None
+    assert m.group(1) == f"{rf['F1']:.3f}"
+    assert m.group(2) == f"{rf['Recall']:.3f}"
+    assert m.group(3) == f"{rf['ROC-AUC']:.3f}"
 
 
 def test_predict_defaults_to_no_churn():
@@ -76,10 +171,152 @@ def test_predict_loyal_stays():
     assert len(at.success) == 1
 
 
+def test_predict_title_and_threshold_caption():
+    at = goto(run_app(), PREDICT)
+    assert at.title[0].value == "Predict churn"
+    submit(at)
+    artifact = joblib.load(ROOT / "model_churn.joblib")
+    expected = f"Decision threshold {float(artifact['threshold']):.2f}"
+    captions = [c.value for c in at.caption]
+    assert any(expected in c for c in captions), captions
+    assert any("2020 IBM Telco" in c for c in captions)
+    assert len(at.progress) == 1
+    assert "Churn probability" in at.progress[0].text
+    assert at.metric[0].label == "Confidence"
+
+
+def test_predict_manual_profile_churns():
+    at = goto(run_app(), PREDICT)
+    at.slider(key="form_tenure").set_value(CHURN_MANUAL["tenure"])
+    at.slider(key="form_MonthlyCharges").set_value(CHURN_MANUAL["MonthlyCharges"])
+    at.slider(key="form_TotalCharges").set_value(CHURN_MANUAL["TotalCharges"])
+    for col, val in CHURN_MANUAL.items():
+        if col in ("tenure", "MonthlyCharges", "TotalCharges"):
+            continue
+        at.selectbox(key=f"form_{col}").set_value(val)
+    submit(at)
+    assert len(at.error) == 1
+    assert "likely to leave" in at.error[0].value
+    assert "Random Forest" in at.error[0].value
+
+
+def test_predict_has_no_emptyable_fields():
+    at = goto(run_app(), PREDICT)
+    assert len(at.text_input) == 0
+    assert len(at.number_input) == 0
+    assert len(at.slider) == 3
+    assert len(at.selectbox) == 16
+    for s in at.slider:
+        assert s.value is not None
+    for s in at.selectbox:
+        assert s.value is not None and s.value != ""
+    submit(at)
+    assert len(at.success) + len(at.error) == 1
+
+
+def test_predict_median_tenure_is_int():
+    at = goto(run_app(), PREDICT)
+    assert at.slider(key="form_tenure").value == 29
+    assert isinstance(at.slider(key="form_tenure").value, int)
+
+
+def test_predict_slider_bounds_clamp():
+    at = goto(run_app(), PREDICT)
+    at.slider(key="form_TotalCharges").set_value(-100)
+    at.slider(key="form_MonthlyCharges").set_value(1000)
+    submit(at)
+    assert not at.exception, [e.stack_trace for e in at.exception]
+    tc = at.slider(key="form_TotalCharges").value
+    mc = at.slider(key="form_MonthlyCharges").value
+    assert 18.8 <= tc <= 8684.8
+    assert 18.25 <= mc <= 118.75
+    assert len(at.success) + len(at.error) == 1
+    at2 = goto(run_app(), PREDICT)
+    at2.slider(key="form_TotalCharges").set_value(8684.8)
+    at2.slider(key="form_MonthlyCharges").set_value(18.25)
+    at2.slider(key="form_tenure").set_value(0)
+    submit(at2)
+    assert at2.slider(key="form_TotalCharges").value == 8684.8
+    assert at2.slider(key="form_MonthlyCharges").value == 18.25
+    assert at2.slider(key="form_tenure").value == 0
+    assert len(at2.success) + len(at2.error) == 1
+
+
+def test_predict_pipeline_weird_charges():
+    artifact = joblib.load(ROOT / "model_churn.joblib")
+    pipe = artifact["pipeline"]
+    feats = artifact["features"]
+    base = dict(CHURN_MANUAL)
+    for tc in (0, -100, 1_000_000.0):
+        row = dict(base)
+        row["TotalCharges"] = tc
+        proba = float(pipe.predict_proba(pd.DataFrame([{c: row[c] for c in feats}]))[0, 1])
+        assert 0.0 <= proba <= 1.0
+    for mc in (0, -50.0, 1000.0):
+        row = dict(base)
+        row["MonthlyCharges"] = mc
+        proba = float(pipe.predict_proba(pd.DataFrame([{c: row[c] for c in feats}]))[0, 1])
+        assert 0.0 <= proba <= 1.0
+
+
+def test_predict_missing_model_friendly_error():
+    with missing_only("model_churn.joblib"):
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        at.run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
+        at.switch_page(PREDICT)
+        at.run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
+        assert len(at.error) == 1
+        assert "Model file not found" in at.error[0].value
+        assert "python train.py" in at.error[0].value
+
+
+def test_about_missing_csv_friendly_error():
+    with missing_only("hasil_test.csv"):
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        at.run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
+        assert at.header[0].value == "About this project"
+        assert len(at.error) == 1
+        assert "Metrics file not found" in at.error[0].value
+
+
 def test_insights_loads():
     at = goto(run_app(), INSIGHTS)
     assert len(at.dataframe) >= 1
     assert len(at.image) == 5
+
+
+def test_insights_table_and_captions():
+    at = goto(run_app(), INSIGHTS)
+    assert at.title[0].value == "Insights"
+    assert [s.value for s in at.subheader] == INSIGHT_CAPTIONS
+    assert len(at.image) == 5
+    expected = pd.read_csv(ROOT / "hasil_test.csv", index_col=0)
+    pd.testing.assert_frame_equal(at.dataframe[0].value, expected)
+
+
+def test_insights_missing_csv_friendly_error():
+    with missing_only("hasil_test.csv"):
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        at.run()
+        at.switch_page(INSIGHTS)
+        at.run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
+        assert len(at.error) == 1
+        assert "Metrics file not found" in at.error[0].value
+
+
+def test_insights_missing_plot_friendly_error():
+    with missing_only("eda_churn.png"):
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        at.run()
+        at.switch_page(INSIGHTS)
+        at.run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
+        assert len(at.error) == 1
+        assert "Plot eda_churn.png not found" in at.error[0].value
 
 
 def test_references_downloads():
@@ -89,5 +326,32 @@ def test_references_downloads():
     assert len(at.download_button) == len(existing)
     labels = [b.label for b in at.download_button]
     for fname in existing:
-        size_kb = (ROOT / fname).stat().st_size / 1024
-        assert f"{fname} ({size_kb:.0f} KB)" in labels
+        size = (ROOT / fname).stat().st_size
+        assert f"{fname} ({fmt_size(size)})" in labels
+    assert "0 KB" not in " ".join(labels)
+
+
+def test_references_sections():
+    at = goto(run_app(), REFERENSI)
+    assert [s.value for s in at.subheader] == REFERENCE_SECTIONS
+    captions = [c.value for c in at.caption]
+    assert any("What this app learned from" in c for c in captions)
+    assert any("No signup needed" in c for c in captions)
+    blobs = " ".join(m.value for m in at.markdown)
+    assert "blastchar/telco-customer-churn" in blobs
+    assert "anesriad/Telco-Customer-Churn-ML" in blobs
+    assert "rizuku-v2/telco-churn" in blobs
+
+
+def test_references_missing_file_shows_missing():
+    with missing_only("hasil_tuning.csv"):
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        at.run()
+        at.switch_page(REFERENSI)
+        at.run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
+        captions = [c.value for c in at.caption]
+        assert any("hasil_tuning.csv (missing)" in c for c in captions)
+        labels = [b.label for b in at.download_button]
+        assert not any("hasil_tuning.csv" in label for label in labels)
+        assert len(at.download_button) == len(DOWNLOAD_FILES) - 1

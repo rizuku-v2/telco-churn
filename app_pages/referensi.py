@@ -6,6 +6,13 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent.parent
 
+
+def fmt_size(nbytes: int) -> str:
+    if nbytes < 1024:
+        return f"{nbytes} B"
+    return f"{nbytes / 1024:.0f} KB"
+
+
 FILES = [
     ("Training data", [
         ("Telco-Customer-Churn.csv", "text/csv"),
@@ -79,7 +86,7 @@ with st.container(border=True):
                 cols[i % 2].caption(f"{fname} (missing)")
                 continue
             cols[i % 2].download_button(
-                f"{fname} ({path.stat().st_size / 1024:.0f} KB)",
+                f"{fname} ({fmt_size(path.stat().st_size)})",
                 path.read_bytes(),
                 file_name=fname,
                 mime=mime,

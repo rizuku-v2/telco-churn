@@ -24,7 +24,7 @@ if not TEST_CSV.exists():
 
 test_table = pd.read_csv(TEST_CSV, index_col=0)
 st.subheader("Test metrics")
-st.dataframe(test_table, use_container_width=True)
+st.dataframe(test_table, width="stretch")
 st.write(
     "Random Forest won on F1, the metric tuning optimized. "
     "Gradient Boosting ranks slightly better on ROC-AUC but recalls less churn, "
@@ -39,4 +39,4 @@ for fname, caption in PLOTS:
 
 for fname, caption in PLOTS:
     st.subheader(caption)
-    st.image(str(ROOT / "gambar" / fname), use_container_width=True)
+    st.image(str(ROOT / "gambar" / fname), width="stretch")
