@@ -85,9 +85,14 @@ with st.container(border=True):
             if not path.exists():
                 cols[i % 2].caption(f"{fname} (missing)")
                 continue
+            try:
+                data = path.read_bytes()
+            except Exception:
+                cols[i % 2].caption(f"{fname} (missing)")
+                continue
             cols[i % 2].download_button(
-                f"{fname} ({fmt_size(path.stat().st_size)})",
-                path.read_bytes(),
+                f"{fname} ({fmt_size(len(data))})",
+                data,
                 file_name=fname,
                 mime=mime,
                 icon=":material/download:",

@@ -8,7 +8,11 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent.parent
 TEST_CSV = ROOT / "hasil_test.csv"
 
-st.image(str(ROOT / "social-preview.png"))
+_banner = ROOT / "social-preview.png"
+if _banner.exists():
+    st.image(str(_banner))
+else:
+    st.error("Banner social-preview.png not found. Run `python buat_social.py` first.")
 st.header("About this project", icon=":material/badge:")
 st.caption("Who built it, what it does, and how well it scores.")
 
@@ -32,7 +36,11 @@ with st.container(border=True):
     if not TEST_CSV.exists():
         st.error("Metrics file not found. Run `python train.py` first.")
         st.stop()
-    rf = pd.read_csv(TEST_CSV, index_col=0).loc["Random Forest"]
+    try:
+        rf = pd.read_csv(TEST_CSV, index_col=0).loc["Random Forest"]
+    except Exception:
+        st.error("Metrics file is unreadable. Run `python train.py` first.")
+        st.stop()
     k1, k2, k3 = st.columns(3)
     k1.metric("F1", f"{rf['F1']:.3f}")
     k2.metric("Recall", f"{rf['Recall']:.3f}")

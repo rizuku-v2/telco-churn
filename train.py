@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.impute import SimpleImputer
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
@@ -50,7 +51,9 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-warnings.filterwarnings("ignore")
+# Narrow: silence only optimizer non-convergence chatter (e.g. LR max_iter).
+# Everything else (FutureWarning, DataConversionWarning, errors) stays loud.
+warnings.filterwarnings("ignore", category=ConvergenceWarning)
 RANDOM_STATE = 42
 
 BASE = Path(__file__).resolve().parent
@@ -64,11 +67,67 @@ SOURCE_URL = (
 
 NUM_COLS = ["tenure", "MonthlyCharges", "TotalCharges"]
 
+# Columns the pipeline hard-requires: customerID (dropped), Churn (target),
+# Contract (EDA plot), NUM_COLS (numeric branch of the ColumnTransformer).
+# Any other absent column also breaks the preprocessor, so require the full
+# 21-column IBM schema and fail fast instead of a cryptic KeyError mid-run.
+REQUIRED_COLS = [
+    "customerID",
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "tenure",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharges",
+    "TotalCharges",
+    "Churn",
+]
+
 
 def load_data() -> pd.DataFrame:
     if not CSV_PATH.exists():
-        pd.read_csv(SOURCE_URL).to_csv(CSV_PATH, index=False)
-    df = pd.read_csv(CSV_PATH)
+        try:
+            pd.read_csv(SOURCE_URL).to_csv(CSV_PATH, index=False)
+        except Exception as exc:
+            raise SystemExit(
+                f"Dataset not found at {CSV_PATH} and download from "
+                f"{SOURCE_URL} failed ({exc}). Place "
+                "Telco-Customer-Churn.csv next to train.py and retry."
+            ) from exc
+    try:
+        df = pd.read_csv(CSV_PATH)
+    except Exception as exc:
+        raise SystemExit(
+            f"Could not parse {CSV_PATH} ({exc}). It may be empty or "
+            "corrupt; restore it from "
+            f"{SOURCE_URL} and retry."
+        ) from exc
+    if df.empty:
+        raise SystemExit(
+            f"{CSV_PATH} has no data rows. Restore it from "
+            f"{SOURCE_URL} and retry."
+        )
+    missing = [c for c in REQUIRED_COLS if c not in df.columns]
+    if missing:
+        raise SystemExit(
+            f"{CSV_PATH} is missing columns {missing}. Restore the full "
+            f"21-column dataset from {SOURCE_URL} and retry."
+        )
+    # Blank/whitespace TotalCharges (11 new customers with tenure=0) coerce
+    # to NaN and are median-imputed inside the pipeline (fit on train folds
+    # only), so they never leak test statistics. tenure=0 itself is legit.
     df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
     return df
 
@@ -135,7 +194,18 @@ def main() -> None:
     print(df["Churn"].value_counts(normalize=True).round(3).to_dict())
 
     df = df.drop(columns=["customerID"])
+    unexpected = set(df["Churn"].dropna().unique()) - {"No", "Yes"}
+    if unexpected:
+        raise SystemExit(
+            f"Unexpected Churn labels {sorted(unexpected)}; expected only "
+            "'No'/'Yes'. Check the dataset for corruption."
+        )
     df["Churn"] = df["Churn"].map({"No": 0, "Yes": 1})
+    if df["Churn"].isna().any():
+        raise SystemExit(
+            "Churn column has missing labels after mapping; "
+            "check the dataset for corruption."
+        )
     plot_eda(df)
     print("saved eda_churn.png")
 

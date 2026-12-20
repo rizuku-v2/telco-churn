@@ -1,14 +1,21 @@
 """AppTest suite for the churn app."""
 
+import importlib.util
 import re
 from pathlib import Path
 from unittest.mock import patch
 
 import joblib
 import pandas as pd
+import pytest
+from sklearn.linear_model import LogisticRegression
 from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parent.parent
+
+_spec = importlib.util.spec_from_file_location("train", ROOT / "train.py")
+train = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(train)
 PREDICT = str(ROOT / "app_pages" / "predict.py")
 INSIGHTS = str(ROOT / "app_pages" / "insights.py")
 REFERENSI = str(ROOT / "app_pages" / "referensi.py")
@@ -355,3 +362,27 @@ def test_references_missing_file_shows_missing():
         labels = [b.label for b in at.download_button]
         assert not any("hasil_tuning.csv" in label for label in labels)
         assert len(at.download_button) == len(DOWNLOAD_FILES) - 1
+
+
+def test_train_rejects_missing_columns(tmp_path, monkeypatch):
+    bad = pd.read_csv(ROOT / "Telco-Customer-Churn.csv").drop(columns=["Churn"])
+    p = tmp_path / "Telco-Customer-Churn.csv"
+    bad.to_csv(p, index=False)
+    monkeypatch.setattr(train, "CSV_PATH", p)
+    with pytest.raises(SystemExit, match="missing columns"):
+        train.load_data()
+
+
+def test_train_rejects_empty_csv(tmp_path, monkeypatch):
+    p = tmp_path / "Telco-Customer-Churn.csv"
+    p.write_text("")
+    monkeypatch.setattr(train, "CSV_PATH", p)
+    with pytest.raises(SystemExit, match="parse|no data rows"):
+        train.load_data()
+
+
+def test_train_lr_grid_matches_installed_api():
+    pipe = train.build_pipeline(LogisticRegression(max_iter=1000), ["Contract"])
+    valid = pipe.named_steps["model"].get_params()
+    for key in train.lr_grid():
+        assert key.split("__", 1)[1] in valid

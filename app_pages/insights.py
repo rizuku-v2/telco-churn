@@ -22,7 +22,11 @@ if not TEST_CSV.exists():
     st.error("Metrics file not found. Run `python train.py` first.")
     st.stop()
 
-test_table = pd.read_csv(TEST_CSV, index_col=0)
+try:
+    test_table = pd.read_csv(TEST_CSV, index_col=0)
+except Exception:
+    st.error("Metrics file is unreadable. Run `python train.py` first.")
+    st.stop()
 st.subheader("Test metrics")
 st.dataframe(test_table, width="stretch")
 st.write(
@@ -39,4 +43,7 @@ for fname, caption in PLOTS:
 
 for fname, caption in PLOTS:
     st.subheader(caption)
-    st.image(str(ROOT / "gambar" / fname), width="stretch")
+    try:
+        st.image(str(ROOT / "gambar" / fname), width="stretch")
+    except Exception:
+        st.error(f"Plot {fname} is unreadable. Run `python train.py` first.")

@@ -11,7 +11,9 @@ MODEL_PATH = ROOT / "model_churn.joblib"
 
 
 @st.cache_resource
-def load_model():
+def load_model(mtime: float):
+    # mtime keys the cache: retraining writes a new file, which busts the
+    # cache so the app (and its presets) follow the fresh artifact.
     return joblib.load(MODEL_PATH)
 
 
@@ -94,11 +96,18 @@ if not MODEL_PATH.exists():
     st.error("Model file not found. Run `python train.py` first.")
     st.stop()
 
-artifact = load_model()
+try:
+    artifact = load_model(MODEL_PATH.stat().st_mtime)
+except Exception:
+    st.error("Model file is unreadable or corrupt. Run `python train.py` to retrain it.")
+    st.stop()
 all_presets = presets(artifact)
 
-if "preset" not in st.session_state:
-    apply_preset("median", all_presets)
+sig = repr(sorted(artifact["num_ranges"].items()))
+if "preset" not in st.session_state or st.session_state.get("preset_sig") != sig:
+    name = st.session_state.get("preset", "median")
+    apply_preset(name if name in all_presets else "median", all_presets)
+    st.session_state["preset_sig"] = sig
 
 st.title("Predict churn")
 st.write("Fill in the customer profile, then run the model.")
@@ -137,8 +146,12 @@ with st.form("churn_form"):
     )
 
 if submitted:
-    row = pd.DataFrame([{c: inputs[c] for c in artifact["features"]}])
-    proba = float(artifact["pipeline"].predict_proba(row)[0, 1])
+    try:
+        row = pd.DataFrame([{c: inputs[c] for c in artifact["features"]}])
+        proba = float(artifact["pipeline"].predict_proba(row)[0, 1])
+    except Exception:
+        st.error("Could not score this profile. Run `python train.py` to retrain the model.")
+        st.stop()
     threshold = float(artifact["threshold"])
     is_churn = proba >= threshold
     st.divider()
