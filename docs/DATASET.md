@@ -221,3 +221,38 @@ Daftar cek: schema, row_count, duplicates, missing_values,
 totalcharges_blank (fingerprint 11⇔tenure 0), tenure_range, monthly_range,
 categories, seniorcitizen, service_consistency, target_leakage,
 churn_rate, multicollinearity, charges_formula.
+
+## 7. Data tambahan (Des 2026): kandidat, validasi, keputusan
+
+Empat kandidat publik sejenis dinilai dengan validator ketat
+`scripts/validasi_tambahan.py` (stdlib + pandas; skema 21-kolom identik,
+domain ⊆ domain utama, dedup kunci non-ID + `customerID`, drift churn
+≤ 15 pp, minimal 50 baris unik). Hasil: **0/4 lolos → tanpa
+`data_tambahan.csv`; retrain data-utama-saja.**
+
+| Kandidat | URL | Lisensi | Baris | sha256˘ | Keputusan |
+|---|---|---|---:|---|---|
+| IBM-official | `raw.githubusercontent.com/IBM/telco-customer-churn-on-icp4d/master/data/Telco-Customer-Churn.csv` | Apache-2.0 | 7043 | `16320c9c…` | TOLAK: 7043/7043 duplikat-persis, 0 unik |
+| MainakRepositor-Datasets | `raw.githubusercontent.com/MainakRepositor/Datasets/master/telco%20customer%20churn.csv` | Apache-2.0 (rehost) | 7043 | `88be4b93…` | TOLAK: 7043/7043 duplikat-persis, 0 unik |
+| Gaurav34117-telco-customer-churn | `raw.githubusercontent.com/Gaurav34117/telco-customer-churn/main/data/raw/Telco-Customer-Churn.csv` | tak dinyatakan | 7043 | `88be4b93…` | TOLAK: identik dgn Mainak, 0 unik |
+| KimathiNewton-Telco-Customer-Churn | `raw.githubusercontent.com/KimathiNewton/Telco-Customer-Churn/master/Datasets/telco_churn.csv` | tak dinyatakan | 5043 | `f4c2dc17…` | TOLAK skema: kolom asing `Unnamed: 0`; `SeniorCitizen`∈{True,False,0,1}, `Churn`∈{True,False,Yes,No,NaN} |
+
+˘ 16 hex pertama sha256 bodi unduhan, dicetak validator tiap run.
+
+Catatan penting: ketiga cermin 7043-baris tampak "baru 392 baris" bila
+dedup hanya string-mentah (`84` vs `84.0` di `MonthlyCharges`), padahal
+ke-392 `customerID`-nya sudah ada di data utama = pelanggan yang sama
+dengan format float berbeda. Validator memakai kanonikalisasi numerik +
+net kedua `customerID`, sehingga ketiganya 0 unik. Tanpa net kedua,
+penggabungan akan menggandakan 392 pelanggan nyata (×3 cermin).
+
+```bash
+python scripts/validasi_tambahan.py          # exit 1: 0 lolos (laporan di atas)
+python scripts/validasi_tambahan.py --strict # exit 1: drift<=10pp, minimal 200 unik
+```
+
+Retrain pasca-keputusan: `python train.py` 2×, hash `hasil_*.csv` +
+`feature_importance.csv` identik antar-run (F1 RF 0.628, recall 0.781,
+ROC-AUC 0.841 — sama dgn sebelum, sehingga README tak berubah).
+Halaman Insights tak diubah: tetap akurat karena memetakan artefak yang
+sama; tak ada seksi provenance karena tak ada data baru.
