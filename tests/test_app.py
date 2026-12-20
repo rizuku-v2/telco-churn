@@ -335,7 +335,7 @@ def test_references_downloads():
     for fname in existing:
         size = (ROOT / fname).stat().st_size
         assert f"{fname} ({fmt_size(size)})" in labels
-    assert "0 KB" not in " ".join(labels)
+    assert not any(label.endswith("(0 KB)") for label in labels)
 
 
 def test_references_sections():

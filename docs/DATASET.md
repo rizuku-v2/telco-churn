@@ -57,6 +57,11 @@ No-internet/No-phone, 0 kategori tak dikenal, 0 outlier MonthlyCharges).
 - Rekomendasi: imputasi 0 (atau `tenure × MonthlyCharges`), bukan median.
   Ditambah fitur `AvgCharges = TotalCharges / max(tenure, 1)` (§5) agar
   kasus tenure=0 tetap terdefinisi.
+- ✅ **Implemented (train.py + feature_eng.py):** `FunctionTransformer`
+  (`validate=False`, DataFrame in/out) sebagai langkah pertama pipeline
+  mengisi TotalCharges blank/NaN menjadi 0 **hanya** pada baris tenure=0
+  (train-serve konsisten, tanpa leakage); NaN lain tetap ke median-imputer.
+  Median ~1397 untuk tenure=0 sudah tidak dipakai.
 
 ### 3.2 Multikolinearitas tenure–TotalCharges (corr 0,826)
 - `corr(tenure, TotalCharges) = 0,826`; `corr(MonthlyCharges, TotalCharges) = 0,651`;
@@ -115,8 +120,17 @@ No-internet/No-phone, 0 kategori tak dikenal, 0 outlier MonthlyCharges).
 | `alone` | Partner=No × Dependents=No | Isolasi rumah tangga; masing-masing ~2× churn |
 
 Semua memakai input yang tersedia saat prediksi → tidak ada leakage temporal.
-Catatan implementasi: daftarkan fitur turunan ke artefak (`features`,
-`num_ranges`) bersamaan — kontrak artefak melarang perubahan sepihak.
+✅ **Implemented, kecuali `no_internet`:** `AvgCharges`, `tenure_bucket`,
+`n_addons`, `fiber_mtm`, `echeck_mtm`, `senior_fiber`, `auto_pay`, `alone`
+dihitung di `feature_eng.impute_and_engineer` (satu langkah pipeline,
+tanpa leakage). Definisi eksplisit: `auto_pay` = PaymentMethod ∈
+{Bank transfer (automatic), Credit card (automatic)}; `alone` =
+Partner=No & Dependents=No; biner/numerik → cabang numerik (scaling),
+`tenure_bucket` (0-6/7-12/13-24/25-48/49+) → cabang kategorikal.
+Kontrak artefak TIDAK berubah: `artifact['features']` tetap 19 kolom mentah
+(form tidak berubah), `num_cols`/`cat_cols`/`num_ranges` tetap mentah —
+turunan hanya hidup di dalam pipeline. `no_internet` sengaja tidak
+ditambahkan (redundan dengan 6 kolom layanan yang sudah ada).
 
 ### (b) Kandidat dataset eksternal (nyata, publik)
 
@@ -156,15 +170,26 @@ wilayah atau segmen tarif — direkomendasikan sebagai kolom baru
 (`region`, nullable) agar jalur ini terbuka, bukan sebagai join langsung hari ini.
 
 ### (c) Strategi validasi yang lebih kuat
-1. **Kalibrasi probabilitas**: bungkus model terbaik dengan
-   `CalibratedClassifierCV(cv=5)` (sigmoid) lalu laporkan ECE/log-loss,
-   bukan hanya F1 — halaman prediksi menampilkan probabilitas ke user.
-2. **Evaluasi per segmen**: churn-rate dan F1 dipecah Contract × tenure_bucket
-   × InternetService; model yang hanya menghafal "month-to-month = churn"
-   akan terlihat di sini.
-3. **Threshold sebagai kebijakan, bukan konstanta**: pertahankan tuning max-F1
-   dari kurva PR, tapi simpan 2 threshold (operasi: recall-tinggi untuk
-   kampanye retensi; default: F1) + kurva sensitivitas di `insights.py`.
+1. **Kalibrasi probabilitas**: ✅ implemented — model terbaik (Random Forest)
+   dibungkus `CalibratedClassifierCV(method="sigmoid", cv=5)`; `cv=5` int =
+   StratifiedKFold tanpa shuffle (deterministik, tanpa randomness; sigmoid
+   tidak memakai random_state; base estimator `random_state=42`). Artefak
+   menyimpan kunci `calibration: {method: sigmoid, cv: 5}` dan pipeline
+   yang tersimpan SUDAH terkalibrasi (yang dipakai halaman Predict).
+   Threshold F1 terkalibrasi = 0.354 (sebelum kalibrasi+fitur baru: 0.491).
+2. **Evaluasi per segmen**: ✅ implemented — `hasil_segmen.csv` (ditulis
+   train.py): precision/recall/F1 + n + churn_rate per Contract ×
+   tenure_bucket pada test set, memakai pipeline terkalibrasi pada threshold
+   F1. Segmen terlemah: kontrak One year & Two year (F1 = 0,000 di semua
+   bucket — model tidak pernah memprediksi churn di sana); di antara segmen
+   yang diprediksi, Month-to-month 49+ terlemah (F1 0,471). Ditampilkan
+   hanya sebagai CSV + dokumen — insights.py tidak diubah agar tidak merusak
+   tes widget yang ada.
+3. **Threshold sebagai kebijakan, bukan konstanta**: ✅ implemented —
+   dua threshold tersimpan (`threshold` F1 = 0.354; `threshold_recall`
+   = 0.209 untuk recall ≥ 0.85, F1 maks). Predict menampilkan probabilitas
+   terkalibrasi + keputusan threshold F1 + penanda sekunder
+   "Flagged by the high-recall screen" bila lolos threshold recall.
 4. **Monitoring drift**: di `audit_data.py` sudah ada pindai churn-rate
    (batas 0,15–0,40); tambahkan PSI/KS bulanan untuk `MonthlyCharges`,
    `tenure`, dan proporsi Contract/Fiber di sisi serving vs training.

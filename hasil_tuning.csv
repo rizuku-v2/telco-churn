@@ -1,5 +1,5 @@
 Model,Method,Best CV F1,Best Params
-Logistic Regression,GridSearchCV,0.629,"{'alpha': 10.0, 'l1_ratio': 0, 'solver': 'lbfgs'}"
-KNN,GridSearchCV,0.6,"{'n_neighbors': 31, 'weights': 'uniform'}"
-Random Forest,RandomizedSearchCV,0.636,"{'n_estimators': 100, 'min_samples_leaf': 10, 'max_features': 'log2', 'max_depth': 12}"
-Gradient Boosting,RandomizedSearchCV,0.596,"{'subsample': 0.85, 'n_estimators': 200, 'max_depth': 4, 'learning_rate': 0.03}"
+Logistic Regression,GridSearchCV,0.632,"{'alpha': 100.0, 'l1_ratio': 0, 'solver': 'lbfgs'}"
+KNN,GridSearchCV,0.586,"{'n_neighbors': 31, 'weights': 'uniform'}"
+Random Forest,RandomizedSearchCV,0.638,"{'n_estimators': 100, 'min_samples_leaf': 5, 'max_features': 'log2', 'max_depth': 8}"
+Gradient Boosting,RandomizedSearchCV,0.597,"{'subsample': 0.85, 'n_estimators': 200, 'max_depth': 2, 'learning_rate': 0.05}"

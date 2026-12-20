@@ -153,6 +153,8 @@ if submitted:
         st.error("Could not score this profile. Run `python train.py` to retrain the model.")
         st.stop()
     threshold = float(artifact["threshold"])
+    threshold_recall = float(artifact.get("threshold_recall", threshold))
+    calibration = artifact.get("calibration", {})
     is_churn = proba >= threshold
     st.divider()
     st.subheader("Result")
@@ -160,7 +162,14 @@ if submitted:
         st.error(f"Churn: this customer is likely to leave ({artifact['model_name']}).")
     else:
         st.success(f"No churn: this customer is likely to stay ({artifact['model_name']}).")
+    if proba >= threshold_recall:
+        st.info("Flagged by the high-recall screen: worth a retention check even when the main call says stay.")
     st.metric("Confidence", f"{(proba if is_churn else 1 - proba):.0%}")
     st.progress(proba, text=f"Churn probability {proba:.0%}")
     st.caption(f"Decision threshold {threshold:.2f}, tuned for max F1 on CV out-of-fold predictions.")
+    if calibration:
+        st.caption(
+            f"Calibrated probability ({calibration.get('method', 'sigmoid')}, "
+            f"cv={calibration.get('cv', 5)}); high-recall screen at {threshold_recall:.2f}."
+        )
     st.caption("Demo model trained on 2020 IBM Telco data. Treat the score as a hint, not a fact.")

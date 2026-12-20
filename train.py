@@ -19,6 +19,13 @@ import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from feature_eng import (
+    ENGINEERED_CAT,
+    ENGINEERED_NUM,
+    impute_and_engineer,
+    tenure_bucket_of,
+)
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.exceptions import ConvergenceWarning
@@ -49,7 +56,7 @@ from sklearn.model_selection import (
 )
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
 # Narrow: silence only optimizer non-convergence chatter (e.g. LR max_iter).
 # Everything else (FutureWarning, DataConversionWarning, errors) stays loud.
@@ -126,8 +133,10 @@ def load_data() -> pd.DataFrame:
             f"21-column dataset from {SOURCE_URL} and retry."
         )
     # Blank/whitespace TotalCharges (11 new customers with tenure=0) coerce
-    # to NaN and are median-imputed inside the pipeline (fit on train folds
-    # only), so they never leak test statistics. tenure=0 itself is legit.
+    # to NaN here; the pipeline's first step (feature_eng.impute_and_engineer)
+    # zero-fills them only on tenure==0 rows, so train and serve agree.
+    # Any other NaN falls through to the median imputer (fit on train folds
+    # only), so test statistics never leak. tenure=0 itself is legit.
     df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
     return df
 
@@ -149,6 +158,8 @@ def plot_eda(df: pd.DataFrame) -> None:
 
 
 def build_preprocessor(cat_cols: list) -> ColumnTransformer:
+    # NUM_COLS / cat_cols name raw form columns; engineered columns are
+    # appended by the impute_and_engineer step that always runs first.
     num_pipe = Pipeline(
         [
             ("imputer", SimpleImputer(strategy="median")),
@@ -162,12 +173,24 @@ def build_preprocessor(cat_cols: list) -> ColumnTransformer:
         ]
     )
     return ColumnTransformer(
-        [("num", num_pipe, NUM_COLS), ("cat", cat_pipe, cat_cols)]
+        [
+            ("num", num_pipe, NUM_COLS + ENGINEERED_NUM),
+            ("cat", cat_pipe, list(cat_cols) + ENGINEERED_CAT),
+        ]
     )
 
 
 def build_pipeline(model, cat_cols: list) -> Pipeline:
-    return Pipeline([("prep", build_preprocessor(cat_cols)), ("model", model)])
+    return Pipeline(
+        [
+            (
+                "engineer",
+                FunctionTransformer(impute_and_engineer, validate=False),
+            ),
+            ("prep", build_preprocessor(cat_cols)),
+            ("model", model),
+        ]
+    )
 
 
 def lr_grid() -> dict:
@@ -364,15 +387,34 @@ def main() -> None:
     best_model = tuned[best_name]
     print("best model by CV F1:", best_name)
 
+    # Calibrate the winner so the probability shown on the Predict page
+    # means what it says. cv=5 (int -> plain StratifiedKFold, no shuffle)
+    # is fully deterministic; sigmoid needs no random_state. The outer CV
+    # below reuses the shuffled `cv` splitter (random_state=42), so both
+    # thresholds below are reproducible run to run.
+    calibrated = CalibratedClassifierCV(
+        estimator=best_model, method="sigmoid", cv=5
+    )
+    calibrated.fit(X_train, y_train)
+    print("calibration: sigmoid, cv=5")
+
     proba_cv = cross_val_predict(
-        best_model, X_train, y_train, cv=cv, method="predict_proba"
+        calibrated, X_train, y_train, cv=cv, method="predict_proba"
     )[:, 1]
     prec, rec, thr = precision_recall_curve(y_train, proba_cv)
     f1_at_thr = 2 * prec[:-1] * rec[:-1] / (prec[:-1] + rec[:-1] + 1e-12)
     threshold = float(thr[int(np.argmax(f1_at_thr))])
-    print("threshold from CV PR curve:", round(threshold, 3))
+    print("threshold F1 from calibrated CV PR curve:", round(threshold, 3))
+    # Second, recall-oriented threshold: highest F1 among cutoffs with
+    # recall >= 0.85 (falls back to the max-recall cutoff if none qualify).
+    eligible = np.where(rec[:-1] >= 0.85)[0]
+    if len(eligible):
+        threshold_recall = float(thr[eligible[int(np.argmax(f1_at_thr[eligible]))]])
+    else:
+        threshold_recall = float(thr[int(np.argmax(rec[:-1]))])
+    print("threshold recall>=0.85:", round(threshold_recall, 3))
 
-    proba_test = best_model.predict_proba(X_test)[:, 1]
+    proba_test = calibrated.predict_proba(X_test)[:, 1]
     pred_test = (proba_test >= threshold).astype(int)
     print(classification_report(y_test, pred_test, target_names=["No churn", "Churn"]))
     print("ROC-AUC:", round(float(roc_auc_score(y_test, proba_test)), 3))
@@ -386,7 +428,7 @@ def main() -> None:
     plt.close()
 
     perm = permutation_importance(
-        best_model, X_test, y_test, scoring="f1", n_repeats=5,
+        calibrated, X_test, y_test, scoring="f1", n_repeats=5,
         random_state=RANDOM_STATE, n_jobs=-1,
     )
     importance = pd.Series(
@@ -402,9 +444,56 @@ def main() -> None:
     plt.close()
     print(importance.head(10).to_dict())
 
+    # Per-segment evaluation on the held-out test set: Contract x
+    # tenure_bucket, scored by the shipped (calibrated) pipeline at the F1
+    # threshold. tenure_bucket is recomputed from raw tenure with the same
+    # bins as the pipeline, so the CSV matches serving behavior.
+    seg = X_test.copy()
+    seg["tenure_bucket"] = tenure_bucket_of(seg["tenure"]).tolist()
+    seg["proba"] = calibrated.predict_proba(X_test)[:, 1]
+    seg["pred"] = (seg["proba"] >= threshold).astype(int)
+    seg["actual"] = y_test.values
+    seg_rows = []
+    for (contract, bucket), g in seg.groupby(["Contract", "tenure_bucket"]):
+        seg_rows.append(
+            {
+                "Contract": contract,
+                "tenure_bucket": bucket,
+                "n": int(len(g)),
+                "churn_rate": round(float(g["actual"].mean()), 3),
+                "Precision": round(
+                    float(
+                        precision_score(
+                            g["actual"], g["pred"], zero_division=0
+                        )
+                    ),
+                    3,
+                ),
+                "Recall": round(
+                    float(
+                        recall_score(g["actual"], g["pred"], zero_division=0)
+                    ),
+                    3,
+                ),
+                "F1": round(
+                    float(f1_score(g["actual"], g["pred"], zero_division=0)),
+                    3,
+                ),
+            }
+        )
+    seg_table = (
+        pd.DataFrame(seg_rows)
+        .set_index(["Contract", "tenure_bucket"])
+        .sort_index()
+    )
+    seg_table.to_csv(BASE / "hasil_segmen.csv")
+    print(seg_table)
+
     artifact = {
-        "pipeline": best_model,
+        "pipeline": calibrated,
         "threshold": threshold,
+        "threshold_recall": threshold_recall,
+        "calibration": {"method": "sigmoid", "cv": 5},
         "model_name": best_name,
         "features": X.columns.tolist(),
         "num_cols": NUM_COLS,

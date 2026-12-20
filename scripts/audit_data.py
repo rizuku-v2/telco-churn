@@ -118,8 +118,8 @@ def main() -> int:
         check("totalcharges_blank", "WARN",
               f"{len(blanks)} blank, semuanya tenure=0 & Churn="
               f"{blanks['Churn'].unique().tolist()} "
-              f"(pelanggan baru belum ditagih; train.py imputasi median "
-              f"~1397 -> skew untuk tenure=0, sebaiknya imputasi 0)")
+              f"(pelanggan baru belum ditagih; pipeline zero-fill via "
+              f"feature_eng.impute_and_engineer)")
     else:
         check("totalcharges_blank", "PASS", "TotalCharges numerik semua")
 
