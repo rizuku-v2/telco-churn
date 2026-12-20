@@ -2,6 +2,7 @@
 
 import importlib.util
 import re
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 _spec = importlib.util.spec_from_file_location("train", ROOT / "train.py")
 train = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = train
 _spec.loader.exec_module(train)
 PREDICT = str(ROOT / "app_pages" / "predict.py")
 INSIGHTS = str(ROOT / "app_pages" / "insights.py")

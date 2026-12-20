@@ -5,6 +5,7 @@ tests NEVER download anything from the network.
 """
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +17,7 @@ _spec = importlib.util.spec_from_file_location(
     "validasi_tambahan", ROOT / "scripts" / "validasi_tambahan.py"
 )
 vt = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = vt
 _spec.loader.exec_module(vt)
 
 COLS = vt.EXPECTED_COLS
