@@ -5,45 +5,43 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from i18n import t
+
 ROOT = Path(__file__).resolve().parent.parent
 TEST_CSV = ROOT / "hasil_test.csv"
 PLOTS = [
-    ("eda_churn.png", "Class balance and churn by contract"),
-    ("perbandingan_model.png", "Model comparison on the test set"),
-    ("kurva_roc_pr.png", "ROC and precision-recall curves"),
-    ("confusion_matrix.png", "Confusion matrix at the tuned threshold"),
-    ("feature_importance.png", "Top features by permutation importance"),
+    ("eda_churn.png", "insights_plot_eda"),
+    ("perbandingan_model.png", "insights_plot_compare"),
+    ("kurva_roc_pr.png", "insights_plot_curves"),
+    ("confusion_matrix.png", "insights_plot_cm"),
+    ("feature_importance.png", "insights_plot_importance"),
 ]
 
-st.title("Insights")
-st.write("How the models scored on held-out customers.")
+st.title(t("insights_title"))
+st.write(t("insights_lede"))
 
 if not TEST_CSV.exists():
-    st.error("Metrics file not found. Run `python train.py` first.")
+    st.error(t("insights_metrics_missing"))
     st.stop()
 
 try:
     test_table = pd.read_csv(TEST_CSV, index_col=0)
 except Exception:
-    st.error("Metrics file is unreadable. Run `python train.py` first.")
+    st.error(t("insights_metrics_unreadable"))
     st.stop()
-st.subheader("Test metrics")
+st.subheader(t("insights_table"))
 st.dataframe(test_table, width="stretch")
-st.write(
-    "Random Forest won on F1, the metric tuning optimized. "
-    "Gradient Boosting ranks slightly better on ROC-AUC but recalls less churn, "
-    "so it catches fewer leavers at the default cutoff."
-)
+st.write(t("insights_note"))
 
-for fname, caption in PLOTS:
+for fname, caption_key in PLOTS:
     path = ROOT / "gambar" / fname
     if not path.exists():
-        st.error(f"Plot {fname} not found. Run `python train.py` first.")
+        st.error(t("insights_plot_missing", fname=fname))
         st.stop()
 
-for fname, caption in PLOTS:
-    st.subheader(caption)
+for fname, caption_key in PLOTS:
+    st.subheader(t(caption_key))
     try:
         st.image(str(ROOT / "gambar" / fname), width="stretch")
     except Exception:
-        st.error(f"Plot {fname} is unreadable. Run `python train.py` first.")
+        st.error(t("insights_plot_unreadable", fname=fname))

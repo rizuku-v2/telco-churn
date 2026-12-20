@@ -2,7 +2,9 @@
 
 ![telco-churn: telecom customer churn classifier + retention insights](social-preview.png)
 
-[![demo live](https://img.shields.io/badge/demo-live-brightgreen)](https://telco-churn-v2.streamlit.app/) [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org) [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ci](https://github.com/rizuku-v2/telco-churn/actions/workflows/ci.yml/badge.svg)](https://github.com/rizuku-v2/telco-churn/actions/workflows/ci.yml) [![demo live](https://img.shields.io/badge/demo-live-brightgreen)](https://telco-churn-v2.streamlit.app/) [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org) [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+Also available in [Bahasa Indonesia](README.id.md).
 
 Telecom customer churn classifier that predicts which customers are likely to leave, from contract, billing, and usage data. A tuned, sigmoid-calibrated Random Forest trained on 7,043 IBM Telco customers scores F1 0.628, recall 0.781, and ROC-AUC 0.841 on the held out test set. Try it live at https://telco-churn-v2.streamlit.app/
 

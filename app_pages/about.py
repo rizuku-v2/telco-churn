@@ -5,6 +5,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from i18n import t
+
 ROOT = Path(__file__).resolve().parent.parent
 TEST_CSV = ROOT / "hasil_test.csv"
 
@@ -12,34 +14,25 @@ _banner = ROOT / "social-preview.png"
 if _banner.exists():
     st.image(str(_banner))
 else:
-    st.error("Banner social-preview.png not found. Run `python buat_social.py` first.")
-st.header("About this project", icon=":material/badge:")
-st.caption("Who built it, what it does, and how well it scores.")
+    st.error(t("about_banner_missing"))
+    st.stop()
+st.header(t("about_header"), icon=":material/badge:")
+st.caption(t("about_caption"))
 
 with st.container(border=True):
-    st.subheader("Author", icon=":material/person:")
-    st.markdown(
-        "Built by [Rizki Fadhilah](https://github.com/rizuku-v2). "
-        "Code lives at [rizuku-v2/telco-churn](https://github.com/rizuku-v2/telco-churn), "
-        "running live at [telco-churn-v2.streamlit.app](https://telco-churn-v2.streamlit.app/)."
-    )
+    st.subheader(t("about_author"), icon=":material/person:")
+    st.markdown(t("about_author_body"))
 
 with st.container(border=True):
-    st.subheader("Project", icon=":material/description:")
-    st.markdown(
-        "Telco churn classifier that predicts which telecom customers are likely to leave, "
-        "from contract, billing, and usage data. A tuned Random Forest scores each profile, "
-        "and the app wraps it in four pages: this About landing, a Predict form with sample "
-        "profiles, an Insights page with test metrics and training plots, and a References "
-        "page with attribution and downloads."
-    )
+    st.subheader(t("about_project"), icon=":material/description:")
+    st.markdown(t("about_project_body"))
     if not TEST_CSV.exists():
-        st.error("Metrics file not found. Run `python train.py` first.")
+        st.error(t("about_metrics_missing"))
         st.stop()
     try:
         rf = pd.read_csv(TEST_CSV, index_col=0).loc["Random Forest"]
     except Exception:
-        st.error("Metrics file is unreadable. Run `python train.py` first.")
+        st.error(t("about_metrics_unreadable"))
         st.stop()
     k1, k2, k3 = st.columns(3)
     k1.metric("F1", f"{rf['F1']:.3f}")
@@ -47,7 +40,7 @@ with st.container(border=True):
     k3.metric("ROC-AUC", f"{rf['ROC-AUC']:.3f}")
 
 with st.container(border=True):
-    st.subheader("Stack", icon=":material/layers:")
-    st.markdown("Python, scikit-learn, Streamlit, pandas, matplotlib, joblib.")
+    st.subheader(t("about_stack"), icon=":material/layers:")
+    st.markdown(t("about_stack_body"))
 
-st.page_link("app_pages/predict.py", label="Enter the app: Predict", icon=":material/edit_note:")
+st.page_link("app_pages/predict.py", label=t("about_enter"), icon=":material/edit_note:")

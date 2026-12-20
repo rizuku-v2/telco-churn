@@ -6,6 +6,8 @@ import joblib
 import pandas as pd
 import streamlit as st
 
+from i18n import t
+
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = ROOT / "model_churn.joblib"
 
@@ -93,13 +95,13 @@ def apply_preset(name: str, all_presets: dict) -> None:
 
 
 if not MODEL_PATH.exists():
-    st.error("Model file not found. Run `python train.py` first.")
+    st.error(t("predict_model_missing"))
     st.stop()
 
 try:
     artifact = load_model(MODEL_PATH.stat().st_mtime)
 except Exception:
-    st.error("Model file is unreadable or corrupt. Run `python train.py` to retrain it.")
+    st.error(t("predict_model_unreadable"))
     st.stop()
 all_presets = presets(artifact)
 
@@ -109,22 +111,22 @@ if "preset" not in st.session_state or st.session_state.get("preset_sig") != sig
     apply_preset(name if name in all_presets else "median", all_presets)
     st.session_state["preset_sig"] = sig
 
-st.title("Predict churn")
-st.write("Fill in the customer profile, then run the model.")
+st.title(t("predict_title"))
+st.write(t("predict_lede"))
 
 col_a, col_b, col_c = st.columns(3)
 with col_a:
-    if st.button("Churn-prone sample", key="sample_churn", width="stretch"):
+    if st.button(t("predict_sample_churn"), key="sample_churn", width="stretch"):
         apply_preset("churn_prone", all_presets)
 with col_b:
-    if st.button("Loyal sample", key="sample_loyal", width="stretch"):
+    if st.button(t("predict_sample_loyal"), key="sample_loyal", width="stretch"):
         apply_preset("loyal", all_presets)
 with col_c:
-    if st.button("Median sample", key="sample_median", width="stretch"):
+    if st.button(t("predict_sample_median"), key="sample_median", width="stretch"):
         apply_preset("median", all_presets)
 
 with st.form("churn_form"):
-    st.subheader("Customer profile")
+    st.subheader(t("predict_form_title"))
     inputs = {}
     num_cols = st.columns(len(artifact["num_cols"]))
     for col_widget, col in zip(num_cols, artifact["num_cols"]):
@@ -142,7 +144,7 @@ with st.form("churn_form"):
             with widget:
                 inputs[col] = st.selectbox(col, options, key=f"form_{col}")
     submitted = st.form_submit_button(
-        "Predict", type="primary", width="stretch", key="predict_btn"
+        t("predict_submit"), type="primary", width="stretch", key="predict_btn"
     )
 
 if submitted:
@@ -150,26 +152,30 @@ if submitted:
         row = pd.DataFrame([{c: inputs[c] for c in artifact["features"]}])
         proba = float(artifact["pipeline"].predict_proba(row)[0, 1])
     except Exception:
-        st.error("Could not score this profile. Run `python train.py` to retrain the model.")
+        st.error(t("predict_score_error"))
         st.stop()
     threshold = float(artifact["threshold"])
     threshold_recall = float(artifact.get("threshold_recall", threshold))
     calibration = artifact.get("calibration", {})
     is_churn = proba >= threshold
     st.divider()
-    st.subheader("Result")
+    st.subheader(t("predict_result"))
     if is_churn:
-        st.error(f"Churn: this customer is likely to leave ({artifact['model_name']}).")
+        st.error(t("predict_churn", model=artifact["model_name"]))
     else:
-        st.success(f"No churn: this customer is likely to stay ({artifact['model_name']}).")
+        st.success(t("predict_stay", model=artifact["model_name"]))
     if proba >= threshold_recall:
-        st.info("Flagged by the high-recall screen: worth a retention check even when the main call says stay.")
-    st.metric("Confidence", f"{(proba if is_churn else 1 - proba):.0%}")
-    st.progress(proba, text=f"Churn probability {proba:.0%}")
-    st.caption(f"Decision threshold {threshold:.2f}, tuned for max F1 on CV out-of-fold predictions.")
+        st.info(t("predict_high_recall"))
+    st.metric(t("predict_confidence"), f"{(proba if is_churn else 1 - proba):.0%}")
+    st.progress(proba, text=t("predict_proba_text", proba=f"{proba:.0%}"))
+    st.caption(t("predict_threshold", threshold=f"{threshold:.2f}"))
     if calibration:
         st.caption(
-            f"Calibrated probability ({calibration.get('method', 'sigmoid')}, "
-            f"cv={calibration.get('cv', 5)}); high-recall screen at {threshold_recall:.2f}."
+            t(
+                "predict_calibrated",
+                method=calibration.get("method", "sigmoid"),
+                cv=calibration.get("cv", 5),
+                screen=f"{threshold_recall:.2f}",
+            )
         )
-    st.caption("Demo model trained on 2020 IBM Telco data. Treat the score as a hint, not a fact.")
+    st.caption(t("predict_hint"))

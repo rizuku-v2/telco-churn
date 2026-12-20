@@ -386,3 +386,136 @@ def test_train_lr_grid_matches_installed_api():
     valid = pipe.named_steps["model"].get_params()
     for key in train.lr_grid():
         assert key.split("__", 1)[1] in valid
+
+
+# ---------------------------------------------------------------------------
+# Bahasa Indonesia coverage (default stays English; these only ADD tests).
+# Language is switched through the real sidebar radio, the same widget a
+# user clicks: radio set_value + run (verified working on app + all pages).
+# ---------------------------------------------------------------------------
+
+ABOUT = str(ROOT / "app_pages" / "about.py")
+
+
+def set_lang(at: AppTest, lang: str):
+    at.sidebar.radio(key="lang_radio").set_value(lang).run()
+    assert not at.exception, [e.stack_trace for e in at.exception]
+    return at
+
+
+def ui_blob(at: AppTest) -> str:
+    parts = []
+    parts += [el.value for el in at.title]
+    parts += [el.value for el in at.header]
+    parts += [el.value for el in at.subheader]
+    parts += [el.value for el in at.caption]
+    parts += [el.value for el in at.markdown]
+    parts += [el.value for el in at.success]
+    parts += [el.value for el in at.error]
+    parts += [el.value for el in at.info]
+    parts += [m.label for m in at.metric]
+    parts += [b.label for b in at.button]
+    parts += [p.text for p in at.progress]
+    parts += [s.value for s in at.page_link]
+    return "\n".join(parts)
+
+
+def test_id_each_page_renders():
+    for page in (ABOUT, PREDICT, INSIGHTS, REFERENSI):
+        at = run_app()
+        set_lang(at, "id")
+        goto(at, page)
+
+
+def test_id_about_strings():
+    at = run_app()
+    set_lang(at, "id")
+    assert at.header[0].value == "Tentang proyek ini"
+    assert at.page_link[0].value == "Masuk ke aplikasi: Prediksi"
+    blob = ui_blob(at)
+    assert "Siapa pembuatnya" in blob
+    assert "Penulis" in [s.value for s in at.subheader]
+    assert "About this project" not in blob
+    assert "Who built it" not in blob
+    assert "Enter the app: Predict" not in blob
+
+
+def test_id_predict_strings_and_submit():
+    at = goto(set_lang(run_app(), "id"), PREDICT)
+    assert at.title[0].value == "Prediksi churn"
+    assert [b.label for b in at.button if b.key == "predict_btn"] == ["Prediksi"]
+    submit(at)
+    assert len(at.success) == 1
+    assert "kemungkinan bertahan" in at.success[0].value
+    assert at.metric[0].label == "Keyakinan"
+    assert "Probabilitas churn" in at.progress[0].text
+    blob = ui_blob(at)
+    assert "Profil pelanggan" in blob
+    assert "Contoh rawan churn" in blob
+    assert "likely to stay" not in blob
+    assert "likely to leave" not in blob
+    assert "Confidence" not in blob
+    assert "Churn probability" not in blob
+    assert "Decision threshold" not in blob
+    assert "Predict churn" not in blob
+    assert "Customer profile" not in blob
+
+
+def test_id_predict_churn_prone():
+    at = goto(set_lang(run_app(), "id"), PREDICT)
+    at.button(key="sample_churn").click().run()
+    assert not at.exception, [e.stack_trace for e in at.exception]
+    submit(at)
+    assert len(at.error) == 1
+    assert "kemungkinan akan berhenti" in at.error[0].value
+    assert "likely to leave" not in at.error[0].value
+
+
+def test_id_insights_strings():
+    at = goto(set_lang(run_app(), "id"), INSIGHTS)
+    assert at.title[0].value == "Wawasan"
+    subs = [s.value for s in at.subheader]
+    assert "Metrik uji" in subs
+    assert "Keseimbangan kelas dan churn per kontrak" in subs
+    blob = ui_blob(at)
+    assert "Insights" not in subs
+    assert "Test metrics" not in blob
+    assert "Class balance and churn by contract" not in blob
+
+
+def test_id_references_strings():
+    at = goto(set_lang(run_app(), "id"), REFERENSI)
+    assert at.header[0].value == "Referensi"
+    subs = [s.value for s in at.subheader]
+    assert "Inspirasi desain" in subs
+    assert "Unduhan" in subs
+    blob = ui_blob(at)
+    assert "Tanpa perlu daftar" in blob
+    assert "Design inspirations" not in blob
+    assert "What this app learned from" not in blob
+    assert "No signup needed" not in blob
+    assert "(missing)" not in blob
+
+
+def test_id_toggle_stable():
+    at = run_app()
+    set_lang(at, "id")
+    goto(at, PREDICT)
+    assert at.title[0].value == "Prediksi churn"
+    set_lang(at, "en")
+    assert at.title[0].value == "Predict churn"
+    blob_en = ui_blob(at)
+    assert "likely to stay" in blob_en or "Customer profile" in blob_en
+    set_lang(at, "id")
+    goto(at, INSIGHTS)
+    assert at.title[0].value == "Wawasan"
+    goto(at, REFERENSI)
+    assert at.header[0].value == "Referensi"
+    submit(goto(at, PREDICT))
+    assert len(at.success) + len(at.error) == 1
+
+
+def test_id_predict_submit_single_outcome():
+    at = goto(set_lang(run_app(), "id"), PREDICT)
+    submit(at)
+    assert len(at.success) + len(at.error) == 1
