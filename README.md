@@ -2,7 +2,7 @@
 
 ![telco-churn: telecom customer churn classifier + retention insights](social-preview.png)
 
-[![ci](https://github.com/rizuku-v2/telco-churn/actions/workflows/ci.yml/badge.svg)](https://github.com/rizuku-v2/telco-churn/actions/workflows/ci.yml) [![demo live](https://img.shields.io/badge/demo-live-brightgreen)](https://telco-churn-v2.streamlit.app/) [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org) [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ci](https://github.com/rizuku-v2/telco-churn/actions/workflows/ci.yml/badge.svg)](https://github.com/rizuku-v2/telco-churn/actions/workflows/ci.yml) [![demo live](https://img.shields.io/badge/demo-live-brightgreen)](https://telco-churn-v2.streamlit.app/) [![python](https://img.shields.io/badge/python-3.14-blue)](https://www.python.org) [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Also available in [Bahasa Indonesia](README.id.md).
 

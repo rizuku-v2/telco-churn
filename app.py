@@ -6,15 +6,15 @@ from i18n import LANG_KEY, LANG_NAMES, LANG_OPTIONS, t
 
 st.set_page_config(
     page_title="Telco churn classifier",
-    page_icon=":material/call_end:",
+    page_icon="gambar/favicon.svg",
     layout="wide",
 )
 
 if LANG_KEY not in st.session_state:
-    st.session_state[LANG_KEY] = "en"
+    st.session_state[LANG_KEY] = "id"
 _current = st.session_state[LANG_KEY]
 if _current not in LANG_OPTIONS:
-    _current = "en"
+    _current = "id"
 st.sidebar.radio(
     t("lang_label"),
     LANG_OPTIONS,

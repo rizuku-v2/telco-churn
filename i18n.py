@@ -1,6 +1,6 @@
-"""Bilingual strings for the churn app (English/Indonesian).
+"""Bilingual strings for the churn app (Indonesian/English).
 
-Default language is English so existing behaviour is unchanged.
+Default language is Indonesian; English stays one click away in the sidebar.
 Pages read the active language from ``st.session_state[LANG_KEY]`` via ``t()``.
 Machine-learning terms (F1, ROC-AUC, precision, recall) stay in English in
 both languages, as is standard in Indonesian ML writing.
@@ -257,15 +257,15 @@ STRINGS = {
 
 
 def get_lang() -> str:
-    """Active language code, defaulting to English outside a session."""
+    """Active language code, defaulting to Indonesian outside a session."""
     try:
-        return st.session_state.get(LANG_KEY, "en")
+        return st.session_state.get(LANG_KEY, "id")
     except Exception:
-        return "en"
+        return "id"
 
 
 def t(key: str, **kwargs) -> str:
     """Translate *key* into the active language, formatting placeholders."""
     lang = get_lang()
-    template = STRINGS.get(lang, STRINGS["en"]).get(key, STRINGS["en"].get(key, key))
+    template = STRINGS.get(lang, STRINGS["id"]).get(key, STRINGS["id"].get(key, key))
     return template.format(**kwargs) if kwargs else template

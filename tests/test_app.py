@@ -106,7 +106,7 @@ def missing_only(monkey: str):
 
 
 def test_about_is_default():
-    at = run_app()
+    at = set_lang(run_app(), "en")
     assert at.header[0].value == "About this project"
     rf = pd.read_csv(ROOT / "hasil_test.csv", index_col=0).loc["Random Forest"]
     expected = {
@@ -118,7 +118,7 @@ def test_about_is_default():
 
 
 def test_about_banner_author_and_links():
-    at = run_app()
+    at = set_lang(run_app(), "en")
     assert len(at.image) >= 1
     blobs = " ".join(m.value for m in at.markdown)
     assert "Rizki Fadhilah" in blobs
@@ -154,7 +154,7 @@ def test_readme_metrics_match_csv():
 
 
 def test_predict_defaults_to_no_churn():
-    at = goto(run_app(), PREDICT)
+    at = goto(set_lang(run_app(), "en"), PREDICT)
     assert at.button(key="sample_churn")
     submit(at)
     assert len(at.success) == 1
@@ -162,7 +162,7 @@ def test_predict_defaults_to_no_churn():
 
 
 def test_predict_churn_prone():
-    at = goto(run_app(), PREDICT)
+    at = goto(set_lang(run_app(), "en"), PREDICT)
     at.button(key="sample_churn").click().run()
     assert not at.exception, [e.stack_trace for e in at.exception]
     submit(at)
@@ -179,7 +179,7 @@ def test_predict_loyal_stays():
 
 
 def test_predict_title_and_threshold_caption():
-    at = goto(run_app(), PREDICT)
+    at = goto(set_lang(run_app(), "en"), PREDICT)
     assert at.title[0].value == "Predict churn"
     submit(at)
     artifact = joblib.load(ROOT / "model_churn.joblib")
@@ -193,7 +193,7 @@ def test_predict_title_and_threshold_caption():
 
 
 def test_predict_manual_profile_churns():
-    at = goto(run_app(), PREDICT)
+    at = goto(set_lang(run_app(), "en"), PREDICT)
     at.slider(key="form_tenure").set_value(CHURN_MANUAL["tenure"])
     at.slider(key="form_MonthlyCharges").set_value(CHURN_MANUAL["MonthlyCharges"])
     at.slider(key="form_TotalCharges").set_value(CHURN_MANUAL["TotalCharges"])
@@ -271,6 +271,8 @@ def test_predict_missing_model_friendly_error():
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
         at.run()
         assert not at.exception, [e.stack_trace for e in at.exception]
+        at.sidebar.radio(key="lang_radio").set_value("en").run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
         at.switch_page(PREDICT)
         at.run()
         assert not at.exception, [e.stack_trace for e in at.exception]
@@ -284,6 +286,8 @@ def test_about_missing_csv_friendly_error():
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
         at.run()
         assert not at.exception, [e.stack_trace for e in at.exception]
+        at.sidebar.radio(key="lang_radio").set_value("en").run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
         assert at.header[0].value == "About this project"
         assert len(at.error) == 1
         assert "Metrics file not found" in at.error[0].value
@@ -296,7 +300,7 @@ def test_insights_loads():
 
 
 def test_insights_table_and_captions():
-    at = goto(run_app(), INSIGHTS)
+    at = goto(set_lang(run_app(), "en"), INSIGHTS)
     assert at.title[0].value == "Insights"
     assert [s.value for s in at.subheader] == INSIGHT_CAPTIONS
     assert len(at.image) == 5
@@ -308,6 +312,8 @@ def test_insights_missing_csv_friendly_error():
     with missing_only("hasil_test.csv"):
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
         at.run()
+        at.sidebar.radio(key="lang_radio").set_value("en").run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
         at.switch_page(INSIGHTS)
         at.run()
         assert not at.exception, [e.stack_trace for e in at.exception]
@@ -319,6 +325,8 @@ def test_insights_missing_plot_friendly_error():
     with missing_only("eda_churn.png"):
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
         at.run()
+        at.sidebar.radio(key="lang_radio").set_value("en").run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
         at.switch_page(INSIGHTS)
         at.run()
         assert not at.exception, [e.stack_trace for e in at.exception]
@@ -327,7 +335,7 @@ def test_insights_missing_plot_friendly_error():
 
 
 def test_references_downloads():
-    at = goto(run_app(), REFERENSI)
+    at = goto(set_lang(run_app(), "en"), REFERENSI)
     assert at.header[0].value == "References"
     existing = [f for f in DOWNLOAD_FILES if (ROOT / f).exists()]
     assert len(at.download_button) == len(existing)
@@ -339,7 +347,7 @@ def test_references_downloads():
 
 
 def test_references_sections():
-    at = goto(run_app(), REFERENSI)
+    at = goto(set_lang(run_app(), "en"), REFERENSI)
     assert [s.value for s in at.subheader] == REFERENCE_SECTIONS
     captions = [c.value for c in at.caption]
     assert any("What this app learned from" in c for c in captions)
@@ -354,6 +362,8 @@ def test_references_missing_file_shows_missing():
     with missing_only("hasil_tuning.csv"):
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
         at.run()
+        at.sidebar.radio(key="lang_radio").set_value("en").run()
+        assert not at.exception, [e.stack_trace for e in at.exception]
         at.switch_page(REFERENSI)
         at.run()
         assert not at.exception, [e.stack_trace for e in at.exception]
@@ -389,7 +399,8 @@ def test_train_lr_grid_matches_installed_api():
 
 
 # ---------------------------------------------------------------------------
-# Bahasa Indonesia coverage (default stays English; these only ADD tests).
+# Bahasa Indonesia coverage. The app default is Indonesian; the English tests
+# above pin "en" explicitly (TEST-CHANGE-DEFAULT), these assert real "id" UI.
 # Language is switched through the real sidebar radio, the same widget a
 # user clicks: radio set_value + run (verified working on app + all pages).
 # ---------------------------------------------------------------------------
@@ -519,3 +530,33 @@ def test_id_predict_submit_single_outcome():
     at = goto(set_lang(run_app(), "id"), PREDICT)
     submit(at)
     assert len(at.success) + len(at.error) == 1
+
+
+def test_default_lang_is_indonesian():
+    at = run_app()
+    assert at.sidebar.radio(key="lang_radio").value == "id"
+    assert at.header[0].value == "Tentang proyek ini"
+    assert at.page_link[0].value == "Masuk ke aplikasi: Prediksi"
+    blob = ui_blob(at)
+    assert "Siapa pembuatnya" in blob
+    assert "About this project" not in blob
+    assert "Enter the app: Predict" not in blob
+
+
+def test_default_indonesian_each_page_renders():
+    for page, title in ((PREDICT, "Prediksi churn"), (INSIGHTS, "Wawasan")):
+        at = goto(run_app(), page)
+        assert at.title[0].value == title
+    at = goto(run_app(), REFERENSI)
+    assert at.header[0].value == "Referensi"
+    blob = ui_blob(at)
+    assert "Unduhan" in blob
+    assert "Downloads" not in blob
+
+
+def test_favicon_svg_exists():
+    fav = ROOT / "gambar" / "favicon.svg"
+    assert fav.exists()
+    text = fav.read_text(encoding="utf-8")
+    assert "<svg" in text
+    assert "stroke" in text
